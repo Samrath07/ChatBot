@@ -2,4 +2,5 @@ langchain
 langgraph
 langsmith
 langchain-ollama
+langchain-tavily
 python-dotenv
