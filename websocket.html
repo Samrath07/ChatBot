@@ -1,0 +1,143 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Chat Tester</title>
+    <style>
+        body {
+            font-family: Arial;
+            max-width: 700px;
+            margin: 40px auto;
+        }
+
+        #chat {
+            height: 350px;
+            border: 1px solid #ccc;
+            padding: 15px;
+            overflow-y: auto;
+            margin: 15px 0;
+            border-radius: 8px;
+        }
+
+        input {
+            padding: 12px;
+            width: 70%;
+        }
+
+        button {
+            padding: 12px;
+            cursor: pointer;
+        }
+
+        .user { color: blue; margin: 10px 0; }
+        .server { color: green; margin: 10px 0; }
+        .status { color: orange; margin: 10px 0; }
+        .error { color: red; margin: 10px 0; }
+    </style>
+</head>
+
+<body>
+
+    <h2>FastAPI WebSocket Chat Tester</h2>
+
+    <p id="status">Disconnected</p>
+
+    <button onclick="connect()">Connect</button>
+    <button onclick="disconnect()">Disconnect</button>
+
+    <div id="chat"></div>
+
+    <input
+        id="message"
+        type="text"
+        placeholder="Enter your message..."
+    />
+
+    <button onclick="sendMessage()">Send</button>
+
+    <script>
+        let socket;
+
+        function addMessage(message, type) {
+            const chat = document.getElementById("chat");
+            const div = document.createElement("div");
+
+            div.className = type;
+            div.textContent = message;
+
+            chat.appendChild(div);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        function connect() {
+            if (socket &&
+                (socket.readyState === WebSocket.OPEN ||
+                 socket.readyState === WebSocket.CONNECTING)) {
+                return;
+            }
+
+            socket = new WebSocket("ws://127.0.0.1:8000/ws/chat");
+
+            socket.onopen = () => {
+                document.getElementById("status").textContent =
+                    "Connected";
+
+                addMessage("Connected to server", "status");
+            };
+
+            socket.onmessage = (event) => {
+                const message = event.data;
+
+                if (message === "AI is thinking...") {
+                    addMessage(message, "status");
+                } else {
+                    addMessage("Server: " + message, "server");
+                }
+            };
+
+            socket.onerror = (error) => {
+                addMessage("WebSocket error. Check server logs.", "error");
+                console.error(error);
+            };
+
+            socket.onclose = () => {
+                document.getElementById("status").textContent =
+                    "Disconnected";
+
+                addMessage("Connection closed", "error");
+            };
+        }
+
+        function sendMessage() {
+            const input = document.getElementById("message");
+            const message = input.value.trim();
+
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                addMessage("Please connect first", "error");
+                return;
+            }
+
+            if (!message) return;
+
+            socket.send(message);
+            addMessage("You: " + message, "user");
+
+            input.value = "";
+        }
+
+        function disconnect() {
+            if (socket) {
+                socket.close();
+            }
+        }
+
+        document.getElementById("message")
+            .addEventListener("keydown", (event) => {
+                if (event.key === "Enter") {
+                    sendMessage();
+                }
+            });
+    </script>
+
+</body>
+</html>

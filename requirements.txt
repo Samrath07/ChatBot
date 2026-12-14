@@ -3,4 +3,6 @@ langgraph
 langsmith
 langchain-ollama
 langchain-tavily
+fastapi
+uvicorn
 python-dotenv
