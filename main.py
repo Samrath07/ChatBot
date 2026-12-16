@@ -4,7 +4,7 @@ from fastapi.security import APIKeyHeader
 
 import asyncio
 from pathlib import Path
-
+import time
 
 app = FastAPI()
 
@@ -20,6 +20,8 @@ users = {
     "admin":"admin"
 }    
 
+request_history = {}
+
 
 
 def verify_api_key(api_key:str = Depends(api_key_header)):
@@ -32,14 +34,32 @@ def verify_api_key(api_key:str = Depends(api_key_header)):
     
     return api_key
 
-@app.post('/secure-chat')
-async def secure_chat(
-    message:str,
-    api_key: str = Depends(verify_api_key)
-):
-    return {
-        "answer:" f"Secure AI response for {message}"
-    }
+
+
+def check_rate_limit(user_id:str, limit: int = 5, window: int = 10):
+    current_time = time.time()
+
+    if user_id not in request_history:
+        request_history[user_id] = []
+
+    request_history[user_id] = [timestamp for timestamp in request_history[user_id] if current_time - timestamp < window]
+
+    request_count = len(request_history[user_id])
+
+    if request_count >= limit:
+        return False
+
+    request_history[user_id].append(current_time)
+    return True
+
+async def generate_stream():
+    tokens = ["Hello", "World", "!", "This", "is", "a", "streaming", "response", "."]
+    for token in tokens:
+        await asyncio.sleep(0.5) 
+        yield f"data: {token}\n"
+          # Simulate delay
+
+
 
 def get_role(api_key:str = Depends(api_key_header)):
 
@@ -50,6 +70,15 @@ def get_role(api_key:str = Depends(api_key_header)):
             detail="Invalid API Key"
         )
     return role
+
+@app.post('/secure-chat')
+async def secure_chat(
+    message:str,
+    api_key: str = Depends(verify_api_key)
+):
+    return {
+        "answer:" f"Secure AI response for {message}"
+    }
 
 @app.post('/premium-chat')
 async def premium_chat(
@@ -65,12 +94,7 @@ async def premium_chat(
         "answer" : f"Premium AI answered: {message}"
     }
 
-async def generate_stream():
-    tokens = ["Hello", "World", "!", "This", "is", "a", "streaming", "response", "."]
-    for token in tokens:
-        await asyncio.sleep(0.5) 
-        yield f"data: {token}\n"
-          # Simulate delay
+
 
 @app.get("/stream")
 async def stream():
@@ -81,11 +105,6 @@ async def websocket_test_page():
     html_path = Path("websocket.html")
     return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
 
-
-@app.get("/", response_class=HTMLResponse)
-async def home():
-    html = Path("websocket.html").read_text(encoding="utf-8")
-    return HTMLResponse(content=html)
 
 
 @app.websocket("/ws/chat")
@@ -110,5 +129,17 @@ async def websocket_endpoint(websocket: WebSocket):
         print("Client disconnected")
 
 
+@app.get('/rate_limit')
+async def rate_limit(user_id):
 
-    
+    check_limit = check_rate_limit(user_id)
+    if not check_limit:
+        raise HTTPException(status_code=429, detail="Too many requests")
+    return {"message" : "Request accepted"}
+
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home():
+    html = Path("websocket.html").read_text(encoding="utf-8")
+    return HTMLResponse(content=html)
