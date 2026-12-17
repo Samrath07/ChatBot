@@ -1,10 +1,12 @@
-from fastapi import FastAPI,WebSocket, WebSocketDisconnect,Depends,HTTPException
+from fastapi import FastAPI,WebSocket, WebSocketDisconnect,Depends,HTTPException, Header
 from fastapi.responses import StreamingResponse, HTMLResponse
 from fastapi.security import APIKeyHeader
 
 import asyncio
 from pathlib import Path
 import time
+from typing import Annotated
+
 
 app = FastAPI()
 
@@ -21,6 +23,7 @@ users = {
 }    
 
 request_history = {}
+idempotency_store = {}
 
 
 
@@ -105,6 +108,24 @@ async def websocket_test_page():
     html_path = Path("websocket.html")
     return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
 
+@app.post("/idempotent-key")
+async def idempotent_key(message : str, idempotency_key: Annotated[str, Header()]):
+
+    if idempotency_key in idempotency_store:
+        print("Duplicate key detected")
+        return idempotency_store[idempotency_key]
+
+    print("New request. Calling LLM...")
+
+
+    result = {
+        "answer" : f"AI generated result for {message}"
+    }
+
+    idempotency_store[idempotency_key] = result
+
+    return result
+
 
 
 @app.websocket("/ws/chat")
@@ -132,7 +153,7 @@ async def websocket_endpoint(websocket: WebSocket):
 @app.get('/rate_limit')
 async def rate_limit(user_id):
 
-    check_limit = check_rate_limit(user_id)
+    check_limit = await check_rate_limit(user_id)
     if not check_limit:
         raise HTTPException(status_code=429, detail="Too many requests")
     return {"message" : "Request accepted"}
